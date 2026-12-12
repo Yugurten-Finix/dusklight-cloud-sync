@@ -1,59 +1,77 @@
-# Dusklight Mod Template
+# Dusklight Cloud Save Sync
 
-A standalone template for [Dusklight](https://github.com/TwilitRealm/dusklight) mods.
+A [Dusklight](https://github.com/TwilitRealm/dusklight) mod that keeps Twilight Princess
+GameCube save files in sync across Windows, Linux and Android through a private GitHub
+repository.
 
-See the [Dusklight modding documentation](https://github.com/TwilitRealm/dusklight/blob/main/docs/modding.md)
-for the full mod API: services, hooking game functions, asset overlays, and more.
+The mod works with the GCI save folder (`Card A`) that Dusklight uses for GameCube memory
+cards. Saves are matched by region (`GZ2E` USA, `GZ2P` EUR, `GZ2J` JAP) and compared with a
+three-way hash (local, remote, last synced), so an out-of-date client never silently
+overwrites newer progress.
 
-## Quick start
+## Features
 
-1. Click "Use this template" to create a new repository for your mod.
-2. Edit `mod.json.in`: set your mod's `id` (reverse-DNS style, e.g. `com.example.my_mod`),
-   `name`, `author`, and `description`.
-3. Rename the target in `CMakeLists.txt` (`add_mod(my_mod ...)`) (this names the `.dusk` file).
-4. Write your mod in `src/mod.cpp`.
-5. Build locally:
-   ```sh
-   cmake -B build
-   cmake --build build
-   ```
+- Discovers the active `Card A` folder (or a custom folder override) and validates GCI
+  headers the same way Dusklight/Aurora does.
+- SHA-256 hashing of saves, with Base64 and JSON handling implemented locally, so the mod
+  has no dependencies beyond Dusklight itself.
+- Timestamped backups in the mod data folder (`backups/<save>/`), pruned to the 20 newest.
+- Settings panel with region, repository, branch, token, and automation options.
 
-The result is `build/mods/<name>.dusk`. Copy it into the game's mods folder to try it:
+Sync itself (push/pull/conflict resolution via the GitHub Contents API) is in progress; the
+current build covers configuration, save discovery, hashing and backups.
+
+## Build
+
+```sh
+cmake -B build
+cmake --build build
+```
+
+The result is `build/mods/dusklight_cloud_sync.dusk`. Install it in the game's mods folder:
 
 - Windows: `%APPDATA%\TwilitRealm\Dusklight\mods`
 - Linux: `~/.local/share/TwilitRealm/Dusklight/mods`
 - macOS: `~/Library/Application Support/TwilitRealm/Dusklight/mods`
 
-During development, rebuild, copy and click **Reload** in the in-game mod manager to pick up changes.
+During development, rebuild, copy the `.dusk` file into that folder and click **Reload** in
+the in-game mod manager.
 
 > [!IMPORTANT]
-> A mod built locally will only be valid for your own platform, and shouldn't be distributed.
-> The repository will build a [cross-platform bundle](#github-actions) for distribution. See below.
+> A mod built locally only works on your own platform. Use the cross-platform bundle from
+> GitHub Actions for distribution.
 
-## Updating to a new Dusklight version
+## Configuration
 
-Change the `DUSKLIGHT_VERSION` line in `CMakeLists.txt` to the new release tag (or commit hash) and reconfigure. The
-pinned version is fetched into `dusklight/` automatically. Use the `dusklight/` checkout to browse game code, headers
-and mod services.
+Open the mod settings in Dusklight and fill in:
 
-> [!IMPORTANT]
-> The Dusklight checkout is for **reference only**. Mods use
-> [services](https://github.com/TwilitRealm/dusklight/blob/main/docs/modding.md#built-in-services) and
-> [hooks](https://github.com/TwilitRealm/dusklight/blob/main/docs/modding.md#hooking-game-functions) to interact with
-> game code.
+| Setting | Description |
+| --- | --- |
+| Region | Game region of your copy of Twilight Princess. |
+| Card folder override | Optional. Leave empty to use the region's `Card A` folder. |
+| Repository owner / name | The private GitHub repository that stores saves. |
+| Branch | Branch used for sync (defaults to `main`). |
+| Access token | Fine-grained PAT with read/write access to the repository contents. |
+| Pull newer saves at startup | Pull remote saves when Dusklight starts (later milestone). |
+| Push after saving in game | Push after the game writes a save (later milestone). |
+| Change check interval | How often to poll for changes (later milestone). |
+
+The token is stored in Dusklight's plain-text `config.json`. To keep it off disk, set the
+`DUSKLIGHT_CLOUD_TOKEN` environment variable instead; it takes precedence over the saved
+value.
 
 ## GitHub Actions
 
-The included GitHub Actions workflow builds the mod for the following platforms:
-- Windows (AMD64 & ARM64)
-- macOS (Apple Silicon & Intel)
-- iOS (Apple Silicon)
-- Linux (x86_64 & aarch64)
-- Android (aarch64)
+The included workflow builds the mod for Windows (AMD64 & ARM64), macOS (Apple Silicon &
+Intel), Linux (x86_64 & aarch64) and Android (aarch64), then merges the per-platform builds
+into a single `.dusk` bundle (artifact `mod-combined`). Pushing a tag creates a release with
+the combined bundle.
 
-It then merges the per-platform builds into a single `.dusk` supporting all platforms. (Artifact `mod-combined`) 
+## Updating Dusklight
 
-Pushing a tag to the repository creates a GitHub release with the combined bundle.
+Change the `DUSKLIGHT_VERSION` line in `CMakeLists.txt` to a new release tag or commit, then
+reconfigure. The pinned Dusklight checkout is fetched into `dusklight/` and is used for
+reference only.
 
 ## For Dusklight developers
 

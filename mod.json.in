@@ -1,7 +1,7 @@
 {
-  "id": "com.example.my_mod",
-  "name": "My Mod",
+  "id": "dev.finix.dusklight_cloud_sync",
+  "name": "Cloud Save Sync",
   "version": "@PROJECT_VERSION@",
-  "author": "You",
-  "description": "An example Dusklight mod"
+  "author": "finix",
+  "description": "Synchronises Twilight Princess GameCube saves with a private GitHub repository."
 }
