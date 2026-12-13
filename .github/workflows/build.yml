@@ -13,6 +13,11 @@ jobs:
   build:
     name: Build ${{matrix.platform}}
     runs-on: ${{matrix.runner}}
+    # Only one hosted macOS runner is usually available per account. Serialize the Apple jobs so
+    # they do not sit in the queue until GitHub's 15-minute acquisition timeout cancels them.
+    concurrency:
+      group: ${{ (startsWith(matrix.platform, 'macos') || startsWith(matrix.platform, 'ios')) && format('apple-hosted-{0}', github.ref) || format('{0}-{1}', matrix.platform, github.ref) }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
