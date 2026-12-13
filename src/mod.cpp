@@ -7,6 +7,7 @@
 
 #include "mods/service.hpp"
 #include "mods/svc/host.h"
+#include "mods/svc/http.h"
 #include "mods/svc/log.hpp"
 #include "mods/svc/ui.h"
 
@@ -16,6 +17,7 @@ IMPORT_SERVICE(HostService, svc_host);
 IMPORT_SERVICE(ConfigService, svc_config);
 IMPORT_SERVICE(UiService, svc_ui);
 IMPORT_SERVICE(LogService, svc_log);
+IMPORT_SERVICE(HttpService, svc_http);
 
 extern "C" {
 
