@@ -1,6 +1,8 @@
 #include "config.hpp"
 #include "file_io.hpp"
+#include "game.hpp"
 #include "paths.hpp"
+#include "sync.hpp"
 #include "ui_panel.hpp"
 
 #include "mods/service.hpp"
@@ -28,6 +30,16 @@ MOD_EXPORT ModResult mod_initialize(ModError* out_error) {
         return mods::set_error(out_error, result, "Unable to register the mod settings.");
     }
 
+    result = cloud_sync::game::initialize();
+    if (result != MOD_OK) {
+        return mods::set_error(out_error, result, "Unable to watch save events.");
+    }
+
+    result = cloud_sync::sync::initialize();
+    if (result != MOD_OK) {
+        return mods::set_error(out_error, result, "Unable to prepare the cloud sync engine.");
+    }
+
     result = cloud_sync::ui::register_panel();
     if (result != MOD_OK) {
         return mods::set_error(out_error, result, "Unable to register the settings panel.");
@@ -44,6 +56,8 @@ MOD_EXPORT ModResult mod_update(ModError*) {
 }
 
 MOD_EXPORT ModResult mod_shutdown(ModError*) {
+    cloud_sync::sync::shutdown();
+    cloud_sync::game::shutdown();
     mods::log::info("cloud save sync stopped");
     return MOD_OK;
 }

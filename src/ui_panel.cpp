@@ -4,7 +4,9 @@
 #include "card.hpp"
 #include "config.hpp"
 #include "file_io.hpp"
+#include "game.hpp"
 #include "paths.hpp"
+#include "sync.hpp"
 
 #include "mods/svc/log.hpp"
 #include "mods/svc/ui.h"
@@ -23,6 +25,7 @@ struct PanelState {
     UiElementHandle message = 0;
     UiElementHandle card = 0;
     UiElementHandle saves = 0;
+    uint64_t generation = 0;
     bool built = false;
     std::string statusCache;
     std::string detailCache;
@@ -119,6 +122,15 @@ void render() {
     if (!g_panel.built) {
         return;
     }
+
+    /* The sync engine adds or replaces files; rescan once when a run completes. */
+    if (g_panel.generation != sync::generation()) {
+        g_panel.generation = sync::generation();
+        if (environment().ready()) {
+            apply_scan(scan_configured_card(false));
+        }
+    }
+
     set_text(g_panel.status, status_text(), g_panel.statusCache);
     set_text(g_panel.detail, config().describe(), g_panel.detailCache);
     set_text(g_panel.message, g_message, g_panel.messageCache);
@@ -126,12 +138,19 @@ void render() {
     set_text(g_panel.saves, g_saves_text, g_panel.savesCache);
 }
 
-void add_button(UiElementHandle pane, const char* label, UiPressedFn on_pressed) {
+bool is_sync_busy(ModContext*, void*) {
+    return sync::busy();
+}
+
+void add_button(
+    UiElementHandle pane, const char* label, UiPressedFn on_pressed,
+    UiPredicateFn is_disabled = nullptr) {
     UiControlDesc desc = UI_CONTROL_DESC_INIT;
     desc.kind = UI_CONTROL_BUTTON;
     desc.label = label;
     desc.binding = UI_BINDING_CALLBACKS;
     desc.on_pressed = on_pressed;
+    desc.is_disabled = is_disabled;
     check(svc_ui->pane_add_control(mod_ctx, pane, &desc, nullptr), label);
 }
 
@@ -286,6 +305,75 @@ void on_backup_pressed(ModContext*, void*) {
     render();
 }
 
+void on_sync_pressed(ModContext*, void*) {
+    sync::start(sync::Mode::Normal);
+    render();
+}
+
+void on_force_push(ModContext*, UiDialogHandle, void*) {
+    sync::start(sync::Mode::Push);
+    render();
+}
+
+void on_force_pull(ModContext*, UiDialogHandle, void*) {
+    sync::start(sync::Mode::Pull);
+    render();
+}
+
+void on_dialog_dismissed(ModContext*, UiDialogHandle, void*) {}
+
+void on_push_pressed(ModContext*, void*) {
+    if (sync::busy()) {
+        return;
+    }
+
+    UiDialogAction actions[2] = {UI_DIALOG_ACTION_INIT, UI_DIALOG_ACTION_INIT};
+    actions[0].label = "Cancel";
+    actions[0].on_pressed = &on_dialog_dismissed;
+    actions[1].label = "Push";
+    actions[1].on_pressed = &on_force_push;
+
+    UiDialogDesc dialog = UI_DIALOG_DESC_INIT;
+    dialog.title = "Push local saves?";
+    dialog.body_rml =
+        "This uploads the local save(s) and overwrites the copy in the cloud repository. "
+        "The repository keeps a history, but other devices will receive this copy next time.";
+    dialog.variant = UI_DIALOG_WARNING;
+    dialog.actions = actions;
+    dialog.action_count = 2;
+    check(svc_ui->dialog_push(mod_ctx, &dialog, nullptr), "push confirmation");
+}
+
+void on_pull_pressed(ModContext*, void*) {
+    if (sync::busy()) {
+        return;
+    }
+
+    if (game::save_loaded()) {
+        set_message(
+            "A save is open in Dusklight. Close and relaunch Dusklight before pulling save data.");
+        render();
+        return;
+    }
+
+    UiDialogAction actions[2] = {UI_DIALOG_ACTION_INIT, UI_DIALOG_ACTION_INIT};
+    actions[0].label = "Cancel";
+    actions[0].on_pressed = &on_dialog_dismissed;
+    actions[1].label = "Pull";
+    actions[1].on_pressed = &on_force_pull;
+
+    UiDialogDesc dialog = UI_DIALOG_DESC_INIT;
+    dialog.title = "Pull cloud saves?";
+    dialog.body_rml =
+        "This replaces the local save(s) with the copy in the cloud repository. The existing file "
+        "is backed up in the mod data folder first. Restart Dusklight after the pull so it reloads "
+        "the save data.";
+    dialog.variant = UI_DIALOG_WARNING;
+    dialog.actions = actions;
+    dialog.action_count = 2;
+    check(svc_ui->dialog_push(mod_ctx, &dialog, nullptr), "pull confirmation");
+}
+
 ModResult build(ModContext*, UiElementHandle panel, void*, ModError*) {
     g_panel = PanelState{};
 
@@ -316,6 +404,16 @@ ModResult build(ModContext*, UiElementHandle panel, void*, ModError*) {
               nullptr),
         "card folder note");
 
+    check(svc_ui->pane_add_section(mod_ctx, panel, "Cloud sync"), "cloud sync section");
+    add_button(panel, "Sync now", &on_sync_pressed, &is_sync_busy);
+    add_button(panel, "Push local save", &on_push_pressed, &is_sync_busy);
+    add_button(panel, "Pull cloud save", &on_pull_pressed, &is_sync_busy);
+    check(svc_ui->pane_add_text(mod_ctx, panel,
+              "Sync now pulls newer cloud saves and pushes local changes. Push and Pull are "
+              "forced copies and replace the other side. Backups stay in the mod data folder.",
+              nullptr),
+        "cloud sync note");
+
     check(svc_ui->pane_add_section(mod_ctx, panel, "GitHub"), "github section");
     add_string(panel, Field::RepoOwner, "Repository owner", 100);
     add_string(panel, Field::RepoName, "Repository name", 100);
@@ -334,6 +432,7 @@ ModResult build(ModContext*, UiElementHandle panel, void*, ModError*) {
         kMaxPollSeconds, 5, " s");
 
     g_panel.built = true;
+    g_panel.generation = sync::generation();
     render();
     return MOD_OK;
 }

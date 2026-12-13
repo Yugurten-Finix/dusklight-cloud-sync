@@ -33,6 +33,12 @@ add_mod(dusklight_cloud_sync
             src/paths.cpp
             src/card.cpp
             src/backup.cpp
+            src/json.cpp
+            src/manifest.cpp
+            src/state.cpp
+            src/github.cpp
+            src/game.cpp
+            src/sync.cpp
             src/ui_panel.cpp
         MOD_JSON "${CMAKE_CURRENT_BINARY_DIR}/mod.json"
         RES_DIR res            # mod resources (icon/banner when present)

@@ -15,11 +15,16 @@ overwrites newer progress.
   headers the same way Dusklight/Aurora does.
 - SHA-256 hashing of saves, with Base64 and JSON handling implemented locally, so the mod
   has no dependencies beyond Dusklight itself.
+- Three-way sync (local / remote / last synced) over the GitHub Contents and GraphQL APIs,
+  with force push and force pull actions and clear conflict reporting.
 - Timestamped backups in the mod data folder (`backups/<save>/`), pruned to the 20 newest.
-- Settings panel with region, repository, branch, token, and automation options.
+  Every pull backs up the local save before replacing it.
+- Pulls are refused while a save is open in Dusklight, because the game would keep using the
+  old file; restart Dusklight after a pull.
+- Settings panel with region, repository, branch, token, and sync buttons.
 
-Sync itself (push/pull/conflict resolution via the GitHub Contents API) is in progress; the
-current build covers configuration, save discovery, hashing and backups.
+Automatic pull at startup, push-after-save and change polling are still to come; the panel's
+**Sync now**, **Push local save** and **Pull cloud save** buttons cover manual syncing today.
 
 ## Build
 
