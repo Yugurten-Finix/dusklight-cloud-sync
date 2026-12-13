@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <locale>
+#include <sstream>
 #include <string>
 #include <system_error>
 
@@ -345,11 +347,13 @@ private:
             }
         }
 
+        /* Apple platforms only expose floating-point from_chars in newer system libraries, so use
+         * the classic locale with a stream instead. The scanner already validated the grammar. */
         double value = 0.0;
-        const auto result =
-            std::from_chars(token.data(), token.data() + token.size(), value);
-        if (result.ec != std::errc{} || result.ptr != token.data() + token.size() ||
-            !std::isfinite(value)) {
+        std::istringstream stream{token};
+        stream.imbue(std::locale::classic());
+        stream >> value;
+        if (stream.fail() || !stream.eof() || !std::isfinite(value)) {
             return fail("number is out of range");
         }
         out = Value{value};
