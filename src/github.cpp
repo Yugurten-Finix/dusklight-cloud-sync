@@ -15,7 +15,6 @@ namespace cloud_sync::github {
 namespace {
 
 constexpr const char* kApiBase = "https://api.github.com";
-constexpr const char* kUserAgent = "dusklight-cloud-sync";
 constexpr const char* kApiVersion = "2022-11-28";
 constexpr uint32_t kConnectTimeoutMs = 15000;
 constexpr uint32_t kIdleTimeoutMs = 20000;
@@ -214,7 +213,7 @@ void Client::send(mods::http::Request request, std::function<void(mods::http::Re
     request.headers.push_back({"Authorization", fmt::format("Bearer {}", m_credentials.token)});
     request.headers.push_back({"Accept", "application/vnd.github+json"});
     request.headers.push_back({"X-GitHub-Api-Version", kApiVersion});
-    request.headers.push_back({"User-Agent", kUserAgent});
+    /* Do not set User-Agent: the host owns that header and rejects requests that override it. */
     if (request.connectTimeoutMs == 0) {
         request.connectTimeoutMs = kConnectTimeoutMs;
     }
@@ -229,9 +228,26 @@ void Client::send(mods::http::Request request, std::function<void(mods::http::Re
     auto on_failure = callback;
     m_pending = mods::http::request(request, std::move(callback));
     if (m_pending.handle() == 0 || m_pending.result() != MOD_OK) {
+        const char* reason = "the HTTP service could not start the request";
+        switch (m_pending.result()) {
+        case MOD_UNAVAILABLE:
+            reason = "network access is unavailable";
+            break;
+        case MOD_UNSUPPORTED:
+            reason = "this Dusklight build does not allow HTTP requests from mods";
+            break;
+        case MOD_INVALID_ARGUMENT:
+            reason = "the HTTP service rejected the request";
+            break;
+        case MOD_CONFLICT:
+            reason = "too many requests are already running";
+            break;
+        default:
+            break;
+        }
         mods::http::Response failure;
         failure.error = HTTP_ERROR_NETWORK;
-        failure.errorMessage = "the HTTP service could not start the request";
+        failure.errorMessage = reason;
         on_failure(std::move(failure));
     }
 }
